@@ -1,95 +1,136 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 #include "raylib.h"
 
 #define WIDTH 1600
 #define HEIGHT 900
 #define FPS 60
 
-#define NUM_PARTICLES 8
-#define PARTICLE_DENSITY 25 
+#define FRICTION_COEFFICIENT 0.99
+#define GRAVITATIONAL_ACCELARATION 9.8
+
+#define NUM_PARTICLES 50
+#define PARTICLE_DENSITY 25
+#define MAX_RADIUS 50
 
 typedef struct {
     double x, y;
     double vx, vy;
     double radius;
-    double mass;  
+    double mass;
 } Particle;
 
-Particle* InitParticles(void);
-void DeleteParticles(Particle** particles);
-void DrawParticles(Particle* particles, Color color);
-void UpdateParticles(Particle* particles);
+typedef struct {
+    Particle* data;
+    size_t count;
+} ParticleSystem;
 
-int main() {
-    printf("Hello!\n");
-    InitWindow(WIDTH, HEIGHT, "Particle Simulation >w<");
+/* --- Function declarations --- */
+
+ParticleSystem InitParticleSystem(size_t count);
+void DestroyParticleSystem(ParticleSystem* ps);
+
+void UpdateParticleSystem(ParticleSystem* ps);
+void DrawParticleSystem(const ParticleSystem* ps, Color color);
+
+void Increment(Particle* p);
+void WallCollision(Particle* p);
+
+/* --- Main --- */
+
+int main(void) {
+    InitWindow(WIDTH, HEIGHT, "Particle Simulation");
     SetTargetFPS(FPS);
 
-    Particle* particles = InitParticles();
-    
+    srand((unsigned)time(NULL));
+
+    ParticleSystem ps = InitParticleSystem(NUM_PARTICLES);
+
     while (!WindowShouldClose()) {
+        UpdateParticleSystem(&ps);
+
         BeginDrawing();
-            DrawParticles(particles, YELLOW);
-            UpdateParticles(particles);
             ClearBackground(BLACK);
+            DrawParticleSystem(&ps, YELLOW);
+            DrawFPS(10, 10);
         EndDrawing();
     }
 
-    DeleteParticles(&particles);
+    DestroyParticleSystem(&ps);
     CloseWindow();
     return 0;
 }
 
-void DrawParticles(Particle* particles, Color color) {
-    for (int i = 0 ; i < NUM_PARTICLES ; ++i) {
-        DrawCircle(particles[i].x, particles[i].y, particles[i].radius, color);
-    }
-}
+/* --- Implementation --- */
 
-void UpdateParticles(Particle* particles){
-    for (int i = 0 ; i < NUM_PARTICLES ; i++) {
-        particles[i].x += particles[i].vx;
-        particles[i].y += particles[i].vy;
+ParticleSystem InitParticleSystem(size_t count) {
+    ParticleSystem ps = {0};
 
-        // collision with the walls
-        if (particles[i].x - particles[i].radius <= 0 || particles[i].x + particles[i].radius >= WIDTH)
-            particles[i].vx *= -1;
-        
-        if (particles[i].y - particles[i].radius <= 0 || particles[i].y + particles[i].radius >= HEIGHT)
-            particles[i].vy *= -1;
-
-        // TODO: collision with other particles
-        
+    ps.data = malloc(count * sizeof *ps.data);
+    if (!ps.data) {
+        fprintf(stderr, "Failed to allocate particles\n");
+        exit(EXIT_FAILURE);
     }
 
-}
+    ps.count = count;
 
-Particle* InitParticles(void) {
-    Particle* particles = (Particle*) malloc(NUM_PARTICLES * sizeof(Particle));
-    double x, y, mass, radius, vx, vy;
-    
-    for (int i = 0 ; i < NUM_PARTICLES ; ++i) {
-        radius = abs(rand() % 20) + 5;
-        x = abs(rand() % WIDTH);
-        y = abs(rand() % HEIGHT);
-        mass = PARTICLE_DENSITY * PI * radius * radius;
-        vx = rand() % 25;
-        vy = rand() % 30;
-        
-        particles[i] = (Particle) {
-            x,
-            y,
-            vx,
-            vy,
-            radius,
-            mass
+    for (size_t i = 0; i < count; ++i) {
+        double radius = GetRandomValue(MAX_RADIUS / 4, MAX_RADIUS);
+        double x = GetRandomValue(radius, WIDTH - radius);
+        double y = GetRandomValue(radius, HEIGHT - radius);
+        double vx = GetRandomValue(-30, 30);
+        double vy = GetRandomValue(-30, 30);
+        double mass = PARTICLE_DENSITY * PI * radius * radius;
+
+        ps.data[i] = (Particle){
+            .x = x,
+            .y = y,
+            .vx = vx,
+            .vy = vy,
+            .radius = radius,
+            .mass = mass
         };
     }
 
-    return particles;
+    return ps;
 }
 
-void DeleteParticles(Particle** particles) {
-    free(*particles);
+void DestroyParticleSystem(ParticleSystem* ps) {
+    free(ps->data);
+    ps->data = NULL;
+    ps->count = 0;
+}
+
+void UpdateParticleSystem(ParticleSystem* ps) {
+    for (size_t i = 0; i < ps->count; ++i) {
+        Increment(&ps->data[i]);
+        WallCollision(&ps->data[i]);
+    }
+}
+
+void DrawParticleSystem(const ParticleSystem* ps, Color color) {
+    for (size_t i = 0; i < ps->count; ++i) {
+        DrawCircle(
+            (int)ps->data[i].x,
+            (int)ps->data[i].y,
+            (float)ps->data[i].radius,
+            color
+        );
+    }
+}
+
+void Increment(Particle* p) {
+    p->x += p->vx;
+    p->y += p->vy;
+}
+
+void WallCollision(Particle* p) {
+    if (p->x - p->radius <= 0 || p->x + p->radius >= WIDTH) {
+        p->vx *= -FRICTION_COEFFICIENT;
+    }
+
+    if (p->y - p->radius <= 0 || p->y + p->radius >= HEIGHT) {
+        p->vy *= -FRICTION_COEFFICIENT;
+    }
 }
