@@ -1,3 +1,4 @@
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -7,10 +8,10 @@
 #define HEIGHT 900
 #define FPS 60
 
-#define FRICTION_COEFFICIENT 0.99
+#define FRICTION_COEFFICIENT 1
 #define GRAVITATIONAL_ACCELARATION 9.8
 
-#define NUM_PARTICLES 50
+#define NUM_PARTICLES 8
 #define PARTICLE_DENSITY 25
 #define MAX_RADIUS 50
 
@@ -36,6 +37,7 @@ void DrawParticleSystem(const ParticleSystem* ps, Color color);
 
 void Increment(Particle* p);
 void WallCollision(Particle* p);
+void ParticleCollision(ParticleSystem *ps);
 
 /* --- Main --- */
 
@@ -106,6 +108,7 @@ void UpdateParticleSystem(ParticleSystem* ps) {
     for (size_t i = 0; i < ps->count; ++i) {
         Increment(&ps->data[i]);
         WallCollision(&ps->data[i]);
+        ParticleCollision(ps);
     }
 }
 
@@ -126,11 +129,59 @@ void Increment(Particle* p) {
 }
 
 void WallCollision(Particle* p) {
-    if (p->x - p->radius <= 0 || p->x + p->radius >= WIDTH) {
+    if (p->x - p->radius <= 0 ) {
+        p->x = p->radius;
         p->vx *= -FRICTION_COEFFICIENT;
     }
 
-    if (p->y - p->radius <= 0 || p->y + p->radius >= HEIGHT) {
+    if (p->x + p->radius > WIDTH) {
+        p->x = WIDTH - p->radius;
+        p->vx *= -FRICTION_COEFFICIENT;
+    }
+
+    if (p->y - p->radius <= 0) {
+        p->y = p->radius;
         p->vy *= -FRICTION_COEFFICIENT;
+    }
+
+    if (p->y + p->radius >= HEIGHT) {
+        p->y = HEIGHT - p->radius;
+        p->vy *= -FRICTION_COEFFICIENT;
+    }
+}
+
+void ParticleCollision(ParticleSystem* ps) {
+    double temp_ix, temp_iy;
+    double temp_jx, temp_jy;
+    double mass_temp0, mass_temp1;
+    for (size_t i = 0 ; i < ps->count - 1 ; ++i) {
+        for (size_t j = i + 1; j < ps->count ; ++j) {
+
+            if (!CheckCollisionCircles(
+                (Vector2){ps->data[i].x, ps->data[i].y},
+                ps->data[i].radius,
+                (Vector2) {ps->data[j].x , ps->data[j].y},
+                ps->data[j].radius)
+            ) {
+                continue;
+            }
+
+            temp_ix = ps->data[i].vx;
+            temp_iy = ps->data[i].vy;
+            temp_jx = ps->data[j].vx;
+            temp_jy = ps->data[j].vy;
+
+            mass_temp0 = ((ps->data[i].mass - ps->data[j].mass) / (ps->data[i].mass + ps->data[j].mass));
+            mass_temp1 = 2 * (ps->data[j].mass / (ps->data[i].mass + ps->data[j].mass));
+            
+            ps->data[i].vx = mass_temp0 * temp_ix + mass_temp1 * temp_jx;
+            ps->data[i].vy = mass_temp0 * temp_iy + mass_temp1 * temp_jy;
+
+            mass_temp0 = 2 * (ps->data[i].mass / (ps->data[i].mass + ps->data[j].mass));
+            mass_temp1 = ((ps->data[j].mass - ps->data[i].mass) / (ps->data[i].mass + ps->data[j].mass));
+
+            ps->data[j].vx = mass_temp0 * temp_ix + mass_temp1 * temp_jx;
+            ps->data[j].vy = mass_temp0 * temp_iy + mass_temp1 * temp_jy;
+        }
     }
 }
